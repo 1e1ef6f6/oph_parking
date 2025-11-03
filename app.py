@@ -32,13 +32,13 @@ def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
 
-    # blueprints (ลำดับไม่เคร่ง แต่ให้แน่ใจว่ามีทั้ง auth และ user)
+    # blueprints
     app.register_blueprint(user_bp)
     app.register_blueprint(auth_bp, url_prefix="/auth")
 
     # extensions
     db.init_app(app)
-    QRcode(app)  # ใช้หรือไม่ใช้ก็ได้ เพราะเราสร้างภาพด้วย qrcode แล้ว
+    QRcode(app)
 
     login_manager = LoginManager(app)
     login_manager.login_view = "auth.login"
@@ -48,6 +48,12 @@ def create_app():
     def load_user(user_id):
         return User.query.get(int(user_id))
 
+    # ✅ สร้างตาราง (ช่วงพัฒนา)
+    with app.app_context():
+        # debug ช่วยดูว่าใช้ไฟล์ไหน
+        # print("DB URI:", app.config["SQLALCHEMY_DATABASE_URI"])
+        db.create_all()
+
     # routes
     @app.route("/")
     def index():
@@ -56,21 +62,11 @@ def create_app():
     @app.route("/dashboard")
     @login_required
     def dashboard():
-        # ป้องกันกรณีไม่มี qr_token (เช่น ข้อมูลเก่า)
-        token = current_user.qr_token or ""
-        qr_image = generate_qr_base64(token) if token else Markup("<div class='text-danger'>No token</div>")
-
-        return render_template(
-            "dashboard.html",
-            user=current_user,
-            qr_image=qr_image,
-            created_time=current_user.created_at.strftime("%Y-%m-%d %H:%M:%S")
-        )
-
-    with app.app_context():
-        db.create_all()
+        qr_image = generate_qr_base64(current_user.qr_token)
+        return render_template("dashboard.html", user=current_user, qr_image=qr_image)
 
     return app
+
 
 
 app = create_app()

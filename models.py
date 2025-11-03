@@ -2,10 +2,32 @@ from datetime import datetime
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
-from datetime import datetime
+from datetime import datetime, timedelta
+from sqlalchemy.orm import relationship
 
 db = SQLAlchemy()
 
+class QrToken(db.Model):
+    __tablename__ = "qr_tokens"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    token = db.Column(db.String(128), unique=True, nullable=False, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    expires_at = db.Column(db.DateTime, nullable=True, index=True)
+    revoked = db.Column(db.Boolean, nullable=False, default=False, index=True)
+
+    user = relationship("User", backref="qr_tokens")
+
+    def is_active(self) -> bool:
+        if self.revoked:
+            return False
+        if self.expires_at and datetime.utcnow() > self.expires_at:
+            return False
+        return True
+
+    def __repr__(self):
+        return f"<QrToken id={self.id} uid={self.user_id} active={self.is_active()}>"
 
 class ParkingSession(db.Model):
     __tablename__ = "parking_sessions"

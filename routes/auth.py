@@ -1,10 +1,11 @@
-# routes/auth.py
-import hashlib
+import uuid, hashlib
 from datetime import datetime
-from flask import Blueprint, render_template, redirect, url_for, flash, request
-from flask_login import login_user, login_required, logout_user, current_user
+from flask import Blueprint, render_template, redirect, url_for, flash, current_app, request
+from flask_login import login_user, logout_user, current_user, login_required
 from models import db, User
-from forms import RegisterForm, LoginForm
+from forms import RegisterForm, RegisterForm, LoginForm
+from security import generate_qr_token
+
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -26,21 +27,25 @@ def register():
             flash("อีเมลนี้มีอยู่ในระบบแล้ว", "warning")
             return render_template("register.html", form=form)
 
-        token = generate_secure_token(form.phone.data, form.citizen_id.data)
-
         user = User(
             email=form.email.data.lower(),
-            full_name=(form.full_name.data or "").strip(),
-            address=(form.address.data or "").strip(),
-            phone=(form.phone.data or "").strip(),
-            citizen_id=(form.citizen_id.data or "").strip(),
-            birth_date=form.birth_date.data,   # DateField -> date object
-            qr_token=token,
+            full_name=form.full_name.data.strip(),
+            address=form.address.data.strip(),
+            phone=form.phone.data.strip(),
+            citizen_id=form.citizen_id.data.strip(),
+            birth_date=form.birth_date.data,
+            qr_token="__pending__",
         )
         user.set_password(form.password.data)
         db.session.add(user)
-        db.session.commit()
+        db.session.flush()  # ได้ user.id โดยยังไม่ commit
 
+        # ✅ สร้าง token แบบสุ่ม + ผูก user.id (ไม่เปิดเผย id)
+        secret = current_app.config["QR_TOKEN_SECRET"]
+        token = generate_qr_token(user.id, secret)
+        user.qr_token = token
+
+        db.session.commit()
         flash("สมัครสำเร็จ! ล็อกอินเพื่อดู QR ของคุณ", "success")
         return redirect(url_for("auth.login"))
 

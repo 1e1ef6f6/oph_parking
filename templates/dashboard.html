@@ -18,10 +18,10 @@
                         user.qr_token[-6:] }}</span></p>
 
                 <!-- ✅ ปุ่ม Re-generate QR -->
-                <form method="post" action="{{ url_for('user.regen_qr') }}">
+                <form method="post" action="{{ url_for('user.rotate_qr') }}">
                     <button type="submit"
                         class="btn btn-outline-primary btn-sm">
-                        🔄 Re-Generate QR
+                        🔄 สร้าง QRCode ใหม่
                     </button>
                 </form>
 
