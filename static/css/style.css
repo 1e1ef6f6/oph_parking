@@ -1,0 +1,4 @@
+.qr img, .qr svg {
+  max-width: 200px;
+  height: auto;
+}
