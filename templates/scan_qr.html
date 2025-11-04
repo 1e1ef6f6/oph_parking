@@ -5,73 +5,188 @@
 <div class="container py-4">
     <h1 class="h4 mb-3">สแกน QR Code</h1>
 
-    <div class="card p-3">
-        <div id="reader" style="width:100%;max-width:480px;"></div>
-        <div id="result" class="mt-3 small text-muted">ยังไม่มีข้อมูล</div>
-        <button id="switchCamera"
-            class="btn btn-outline-secondary mt-3">สลับกล้อง</button>
+    <div class="row g-4">
+        <!-- กล้องสแกน -->
+        <div class="col-12 col-md-6">
+            <div class="card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h2 class="h6 mb-0">สแกนด้วยกล้อง</h2>
+                    <button id="switchCamera" type="button"
+                        class="btn btn-outline-secondary btn-sm">สลับกล้อง</button>
+                </div>
+                <div id="reader" class="mt-2"
+                    style="width:100%;max-width:480px;"></div>
+                <div id="camStatus"
+                    class="mt-2 small text-muted">กำลังเตรียมกล้อง…</div>
+            </div>
+        </div>
+
+        <!-- เครื่องยิง/คีย์บอร์ด -->
+        <div class="col-12 col-md-6">
+            <div class="card p-3">
+                <h2 class="h6">สแกนด้วยเครื่องยิง / กรอกด้วยคีย์บอร์ด</h2>
+                <form id="manualForm" class="d-flex gap-2"
+                    autocomplete="off" spellcheck="false" autocapitalize="off">
+                    <input id="manualInput" name="code" class="form-control"
+                        placeholder="โฟกัสช่องนี้ แล้วยิงสแกนหรือพิมพ์รหัส แล้วกด Enter"
+                        inputmode="text" autofocus>
+                    <button class="btn btn-primary" type="submit">ส่ง</button>
+                </form>
+                <div class="form-text">เครื่องยิงส่วนใหญ่จะกด Enter
+                    ให้อัตโนมัติหลังยิง</div>
+                <div id="manualStatus"
+                    class="mt-2 small text-muted">พร้อมรับข้อมูล</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card p-3 mt-4">
+        <div class="fw-semibold">ผลลัพธ์ล่าสุด</div>
+        <div id="result" class="mt-2 small text-muted">ยังไม่มีข้อมูล</div>
     </div>
 </div>
 
 <script src="https://unpkg.com/html5-qrcode" defer></script>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
-  const wait = setInterval(() => {
-    if (typeof Html5Qrcode !== "function") return;
-    clearInterval(wait);
-    init();
-  }, 50);
-
-  function init() {
-    const readerId = "reader";
-    const qr = new Html5Qrcode(readerId);
-    let cams = [], currentId = null;
-    const resultEl = document.getElementById("result");
-    const switchBtn = document.getElementById("switchCamera");
-
-    Html5Qrcode.getCameras().then(devs => {
-      cams = devs || [];
-      if (!cams.length) { resultEl.textContent = "ไม่พบกล้อง"; return; }
-      currentId = cams[0].id;
-      start();
-    }).catch(e => resultEl.textContent = "เปิดกล้องไม่ได้: " + e);
-
-    function start() {
-      qr.start(
-        { deviceId: { exact: currentId } },
-        { fps: 10, qrbox: { width: 280, height: 280 } },
-        onSuccess,
-        () => {}
-      ).catch(e => resultEl.textContent = "เริ่มสแกนไม่ได้: " + e);
-    }
-    function stop() {
-      if (qr.isScanning) return qr.stop().catch(()=>{});
-      return Promise.resolve();
-    }
-    switchBtn.addEventListener("click", async () => {
-      if (cams.length < 2) return;
-      await stop();
-      const i = cams.findIndex(c => c.id === currentId);
-      currentId = cams[(i + 1) % cams.length].id;
-      start();
-    });
-
-    async function onSuccess(text) {
-      resultEl.textContent = "พบข้อมูล: " + text;
-      try {
-        const res = await fetch("{{ url_for('scan.submit') }}", {
-          method: "POST",
-          headers: {"Content-Type":"application/json"},
-          body: JSON.stringify({ text })
+  // -------- utility ส่งข้อมูลไปเซิร์ฟเวอร์ --------
+    async function submitPayload(text, source) {
+    if (!text) return;
+    setResult(`ส่งข้อมูล (${source}): ${text}`);
+    try {
+        const res = await fetch("{{ url_for('scan.submit_qr') }}", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({ text, source })
         });
         const data = await res.json();
-        console.log("server:", data);
-      } catch (e) { console.error(e); }
-
-      await stop();
-      setTimeout(() => start(), 1500);
+    -   setResult(`เซิร์ฟเวอร์ตอบ: ${JSON.stringify(data)}`);
+    +   renderResult(data);              // ✅ แสดงผลแบบเข้า/ออก + ค่าจอด
+    } catch (e) {
+        setResult("ส่งไม่สำเร็จ: " + (e?.message || e));
+        console.error(e);
     }
+    }
+
+  function setResult(msg) { document.getElementById("result").textContent = msg; }
+
+  // -------- โหมดกล้อง (html5-qrcode) --------
+  const camStatus = document.getElementById("camStatus");
+  const switchBtn = document.getElementById("switchCamera");
+  let qrObj = null, cams = [], currentCamId = null, restarting = false;
+
+  const waitLib = setInterval(() => {
+    if (typeof Html5Qrcode !== "function") return;
+    clearInterval(waitLib);
+    initCamera();
+  }, 50);
+
+  function initCamera() {
+    const readerId = "reader";
+    qrObj = new Html5Qrcode(readerId);
+    Html5Qrcode.getCameras().then(devs => {
+      cams = devs || [];
+      if (!cams.length) { camStatus.textContent = "ไม่พบกล้อง"; return; }
+      currentCamId = cams[0].id;
+      startScan();
+    }).catch(err => {
+      camStatus.textContent = "เปิดกล้องไม่ได้: " + err;
+    });
   }
+
+  function startScan() {
+    camStatus.textContent = "กำลังสแกน…";
+    qrObj.start(
+      { deviceId: { exact: currentCamId } },
+      { fps: 10, qrbox: { width: 280, height: 280 } },
+      onScanSuccess,
+      () => {} // onFailure (เงียบได้)
+    ).catch(err => {
+      camStatus.textContent = "เริ่มสแกนไม่ได้: " + err;
+    });
+  }
+
+  function stopScan() {
+    if (qrObj && qrObj.isScanning) {
+      return qrObj.stop().catch(()=>{});
+    }
+    return Promise.resolve();
+  }
+
+  switchBtn.addEventListener("click", async () => {
+    if (cams.length < 2 || restarting) return;
+    restarting = true;
+    await stopScan();
+    const i = cams.findIndex(c => c.id === currentCamId);
+    currentCamId = cams[(i + 1) % cams.length].id;
+    startScan();
+    restarting = false;
+  });
+
+  async function onScanSuccess(decodedText) {
+    camStatus.textContent = "พบข้อมูลจากกล้อง";
+    await stopScan();
+    await submitPayload(decodedText, "camera");
+    setTimeout(() => startScan(), 1200); // กันยิงซ้ำ
+  }
+
+  // -------- โหมดเครื่องยิง/คีย์บอร์ด --------
+  const manualForm = document.getElementById("manualForm");
+  const manualInput = document.getElementById("manualInput");
+  const manualStatus = document.getElementById("manualStatus");
+
+  // ช่วยโฟกัสอัตโนมัติ (บางเครื่องยิงส่ง Enter เร็ว)
+  manualInput.addEventListener("blur", () => {
+    // ถ้าหลุดโฟกัส ให้ดึงกลับหลัง 200ms (กันผู้ใช้คลิกสลับกล้อง)
+    setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) manualInput.focus(); }, 200);
+  });
+
+  manualForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = manualInput.value.trim();
+    if (!text) { manualStatus.textContent = "ยังไม่มีข้อมูลในช่องกรอก"; return; }
+    manualStatus.textContent = "กำลังส่ง…";
+    await submitPayload(text, "manual");
+    manualInput.select();           // ไฮไลท์ให้ยิงซ้ำได้ทันที
+    manualStatus.textContent = "พร้อมรับข้อมูล";
+  });
 });
+
+
+function renderResult(data) {
+  const box = document.getElementById("result");
+  if (!data.ok) {
+    box.innerHTML = `<span class="text-danger">ผิดพลาด:</span> ${data.error || "unknown"}`;
+    return;
+  }
+  if (data.action === "entry") {
+    box.innerHTML = `
+      <div><b>เข้า (Entry)</b></div>
+      <div>ผู้ใช้: ${data.user}</div>
+      <div>เวลาเข้า (UTC): ${data.entry_time_utc}</div>
+      <div class="mt-2">
+        <button class="btn btn-sm btn-success" disabled>
+          ${data.gate_action?.label || "เปิดไม้กั้น (จำลอง)"}
+        </button>
+      </div>
+    `;
+  } else if (data.action === "exit") {
+    box.innerHTML = `
+      <div><b>ออก (Exit)</b></div>
+      <div>ผู้ใช้: ${data.user}</div>
+      <div>เวลาเข้า (UTC): ${data.entry_time_utc}</div>
+      <div>เวลาออก (UTC): ${data.exit_time_utc}</div>
+      <div>จอดทั้งหมด: ${data.human_duration}</div>
+      <div>ค่าจอด: <b>${data.fee_baht}</b> บาท</div>
+      <div class="mt-2">
+        <button class="btn btn-sm btn-success" disabled>
+          ${data.gate_action?.label || "เปิดไม้กั้น (จำลอง)"}
+        </button>
+      </div>
+    `;
+  } else {
+    box.textContent = JSON.stringify(data);
+  }
+}
 </script>
 {% endblock %}
