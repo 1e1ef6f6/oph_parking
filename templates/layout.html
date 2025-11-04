@@ -25,10 +25,26 @@
                 <div class="collapse navbar-collapse" id="navbarNav">
                     <ul class="navbar-nav ms-auto">
                         {% if current_user.is_authenticated %}
-                        <li class="nav-item"><a class="nav-link"
-                                href="{{ url_for('dashboard') }}">Dashboard</a></li>
-                        <li class="nav-item"><a class="nav-link"
-                                href="{{ url_for('auth.logout') }}">Logout</a></li>
+                        <li class="nav-item">
+                            <a class="nav-link"
+                                href="{{ url_for('dashboard') }}">Dashboard</a>
+                        </li>
+
+                        {# ✅ แสดงเฉพาะพนักงาน/แอดมิน #}
+                        {% if current_user.role in ['employee','admin'] %}
+                        <li class="nav-item">
+                            <a class="nav-link"
+                                href="{{ url_for('scan.page') }}">สแกน QR
+                                Code</a>
+                        </li>
+                        {% endif %}
+                        {# ถ้ามี property: {% if current_user.is_employee %} ...
+                        {% endif %} #}
+
+                        <li class="nav-item">
+                            <a class="nav-link"
+                                href="{{ url_for('auth.logout') }}">Logout</a>
+                        </li>
                         {% else %}
                         <li class="nav-item"><a class="nav-link"
                                 href="{{ url_for('auth.login') }}">Login</a></li>

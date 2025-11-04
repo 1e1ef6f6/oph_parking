@@ -1,9 +1,9 @@
-import uuid, hashlib
-from datetime import datetime
+# auth.py (ส่วน import ด้านบน)
 from flask import Blueprint, render_template, redirect, url_for, flash, current_app, request
 from flask_login import login_user, logout_user, current_user, login_required
-from models import db, User
-from forms import RegisterForm, RegisterForm, LoginForm
+from extensions import db                         # ✅ ใช้ db จาก extensions เท่านั้น
+from models import User
+from forms import RegisterForm, LoginForm
 from security import generate_qr_token
 
 
@@ -65,6 +65,12 @@ def login():
         if not user.is_active:
             flash("บัญชีถูกระงับการใช้งาน", "danger")
             return render_template("login.html", form=form)
+
+        # ✅ สร้าง QR token ถ้ายังไม่มี (ทั้ง user/employee/admin)
+        if not user.qr_token:
+            secret = current_app.config["QR_TOKEN_SECRET"]
+            user.qr_token = generate_qr_token(user.id, secret)
+            db.session.commit()
 
         login_user(user, remember=True)
         flash("เข้าสู่ระบบสำเร็จ", "success")

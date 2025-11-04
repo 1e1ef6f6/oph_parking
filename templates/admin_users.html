@@ -1,0 +1,31 @@
+<!-- templates/admin_users.html -->
+{% extends "layout.html" %}
+{% block content %}
+<h1 class="h4 mb-3">จัดการผู้ใช้</h1>
+<table class="table table-sm align-middle">
+    <thead><tr><th>ID</th><th>Email</th><th>Role</th><th></th></tr></thead>
+    <tbody>
+        {% for u in users %}
+        <tr>
+            <td>{{ u.id }}</td>
+            <td>{{ u.email }}</td>
+            <td>{{ u.role }}</td>
+            <td>
+                <form method="post"
+                    action="{{ url_for('admin.set_role', user_id=u.id) }}"
+                    class="d-flex gap-2">
+                    <select name="role" class="form-select form-select-sm"
+                        style="width:auto">
+                        {% for r in ['user','employee','admin'] %}
+                        <option value="{{ r }}" {{ 'selected' if u.role==r else
+                            '' }}>{{ r }}</option>
+                        {% endfor %}
+                    </select>
+                    <button class="btn btn-sm btn-primary">บันทึก</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

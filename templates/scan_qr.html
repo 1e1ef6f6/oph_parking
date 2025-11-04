@@ -1,0 +1,77 @@
+{% extends "layout.html" %}
+{% block title %}สแกน QR Code{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <h1 class="h4 mb-3">สแกน QR Code</h1>
+
+    <div class="card p-3">
+        <div id="reader" style="width:100%;max-width:480px;"></div>
+        <div id="result" class="mt-3 small text-muted">ยังไม่มีข้อมูล</div>
+        <button id="switchCamera"
+            class="btn btn-outline-secondary mt-3">สลับกล้อง</button>
+    </div>
+</div>
+
+<script src="https://unpkg.com/html5-qrcode" defer></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const wait = setInterval(() => {
+    if (typeof Html5Qrcode !== "function") return;
+    clearInterval(wait);
+    init();
+  }, 50);
+
+  function init() {
+    const readerId = "reader";
+    const qr = new Html5Qrcode(readerId);
+    let cams = [], currentId = null;
+    const resultEl = document.getElementById("result");
+    const switchBtn = document.getElementById("switchCamera");
+
+    Html5Qrcode.getCameras().then(devs => {
+      cams = devs || [];
+      if (!cams.length) { resultEl.textContent = "ไม่พบกล้อง"; return; }
+      currentId = cams[0].id;
+      start();
+    }).catch(e => resultEl.textContent = "เปิดกล้องไม่ได้: " + e);
+
+    function start() {
+      qr.start(
+        { deviceId: { exact: currentId } },
+        { fps: 10, qrbox: { width: 280, height: 280 } },
+        onSuccess,
+        () => {}
+      ).catch(e => resultEl.textContent = "เริ่มสแกนไม่ได้: " + e);
+    }
+    function stop() {
+      if (qr.isScanning) return qr.stop().catch(()=>{});
+      return Promise.resolve();
+    }
+    switchBtn.addEventListener("click", async () => {
+      if (cams.length < 2) return;
+      await stop();
+      const i = cams.findIndex(c => c.id === currentId);
+      currentId = cams[(i + 1) % cams.length].id;
+      start();
+    });
+
+    async function onSuccess(text) {
+      resultEl.textContent = "พบข้อมูล: " + text;
+      try {
+        const res = await fetch("{{ url_for('scan.submit') }}", {
+          method: "POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({ text })
+        });
+        const data = await res.json();
+        console.log("server:", data);
+      } catch (e) { console.error(e); }
+
+      await stop();
+      setTimeout(() => start(), 1500);
+    }
+  }
+});
+</script>
+{% endblock %}
