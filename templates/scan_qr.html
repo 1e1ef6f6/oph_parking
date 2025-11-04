@@ -3,47 +3,48 @@
 
 {% block content %}
 <div class="container py-4">
-    <h1 class="h4 mb-3">สแกน QR Code</h1>
+  <h1 class="h4 mb-3">สแกน QR Code</h1>
 
-    <div class="row g-4">
-        <!-- กล้องสแกน -->
-        <div class="col-12 col-md-6">
-            <div class="card p-3">
-                <div class="d-flex justify-content-between align-items-center">
-                    <h2 class="h6 mb-0">สแกนด้วยกล้อง</h2>
-                    <button id="switchCamera" type="button"
-                        class="btn btn-outline-secondary btn-sm">สลับกล้อง</button>
-                </div>
-                <div id="reader" class="mt-2"
-                    style="width:100%;max-width:480px;"></div>
-                <div id="camStatus"
-                    class="mt-2 small text-muted">กำลังเตรียมกล้อง…</div>
-            </div>
+  <div class="row g-4">
+    <!-- กล้องสแกน -->
+    <div class="col-12 col-md-6">
+      <div class="card p-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <h2 class="h6 mb-0">สแกนด้วยกล้อง</h2>
+          <button id="switchCamera" type="button"
+            class="btn btn-outline-secondary btn-sm">สลับกล้อง</button>
         </div>
-
-        <!-- เครื่องยิง/คีย์บอร์ด -->
-        <div class="col-12 col-md-6">
-            <div class="card p-3">
-                <h2 class="h6">สแกนด้วยเครื่องยิง / กรอกด้วยคีย์บอร์ด</h2>
-                <form id="manualForm" class="d-flex gap-2"
-                    autocomplete="off" spellcheck="false" autocapitalize="off">
-                    <input id="manualInput" name="code" class="form-control"
-                        placeholder="โฟกัสช่องนี้ แล้วยิงสแกนหรือพิมพ์รหัส แล้วกด Enter"
-                        inputmode="text" autofocus>
-                    <button class="btn btn-primary" type="submit">ส่ง</button>
-                </form>
-                <div class="form-text">เครื่องยิงส่วนใหญ่จะกด Enter
-                    ให้อัตโนมัติหลังยิง</div>
-                <div id="manualStatus"
-                    class="mt-2 small text-muted">พร้อมรับข้อมูล</div>
-            </div>
-        </div>
+        <div id="reader" class="mt-2"
+          style="width:100%;max-width:480px;"></div>
+        <div id="camStatus"
+          class="mt-2 small text-muted">กำลังเตรียมกล้อง…</div>
+      </div>
     </div>
 
-    <div class="card p-3 mt-4">
+    <!-- เครื่องยิง/คีย์บอร์ด -->
+    <div class="col-12 col-md-6">
+      <div class="card p-3">
+        <h2 class="h6">สแกนด้วยเครื่องยิง / กรอกด้วยคีย์บอร์ด</h2>
+        <form id="manualForm" class="d-flex gap-2"
+          autocomplete="off" spellcheck="false" autocapitalize="off">
+          <input id="manualInput" name="code" class="form-control"
+            placeholder="โฟกัสช่องนี้ แล้วยิงสแกนหรือพิมพ์รหัส แล้วกด Enter"
+            inputmode="text" autofocus>
+          <button class="btn btn-primary" type="submit">ส่ง</button>
+        </form>
+        <div class="form-text">เครื่องยิงส่วนใหญ่จะกด Enter
+          ให้อัตโนมัติหลังยิง</div>
+        <div id="manualStatus"
+          class="mt-2 small text-muted">พร้อมรับข้อมูล</div>
+      </div>
+
+      <div class="card p-3 mt-4">
         <div class="fw-semibold">ผลลัพธ์ล่าสุด</div>
         <div id="result" class="mt-2 small text-muted">ยังไม่มีข้อมูล</div>
+      </div>
     </div>
+  </div>
+
 </div>
 
 <script src="https://unpkg.com/html5-qrcode" defer></script>
@@ -152,6 +153,18 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 
+// แปลง "YYYY-MM-DD HH:MM:SS" (UTC) -> เวลาไทยตาม locale "th-TH"
+function toThaiTime(utcStr) {
+  if (!utcStr) return "-";
+  // ทำให้เป็น ISO ที่ browser เข้าใจ + บอกว่าเป็น UTC
+  const iso = utcStr.replace(" ", "T") + "Z";
+  const d = new Date(iso);
+  return new Intl.DateTimeFormat("th-TH", {
+    dateStyle: "short",
+    timeStyle: "medium",
+    timeZone: "Asia/Bangkok"
+  }).format(d);
+}
 
 function renderResult(data) {
   const box = document.getElementById("result");
@@ -163,7 +176,7 @@ function renderResult(data) {
     box.innerHTML = `
       <div><b>เข้า (Entry)</b></div>
       <div>ผู้ใช้: ${data.user}</div>
-      <div>เวลาเข้า (UTC): ${data.entry_time_utc}</div>
+      <div>เวลาเข้า: ${toThaiTime(data.entry_time_utc)}</div>
       <div class="mt-2">
         <button class="btn btn-sm btn-success" disabled>
           ${data.gate_action?.label || "เปิดไม้กั้น (จำลอง)"}
@@ -174,10 +187,11 @@ function renderResult(data) {
     box.innerHTML = `
       <div><b>ออก (Exit)</b></div>
       <div>ผู้ใช้: ${data.user}</div>
-      <div>เวลาเข้า (UTC): ${data.entry_time_utc}</div>
-      <div>เวลาออก (UTC): ${data.exit_time_utc}</div>
-      <div>จอดทั้งหมด: ${data.human_duration}</div>
-      <div>ค่าจอด: <b>${data.fee_baht}</b> บาท</div>
+      <div>เวลาเข้า: ${toThaiTime(data.entry_time_utc)}</div>
+      <div>เวลาออก: ${toThaiTime(data.exit_time_utc)}</div>
+      <br>
+      <div>จอดทั้งหมด: <h6>${data.human_duration}</h6></div>
+      <div><h5><b>ค่าจอด: ${data.fee_baht}</b> บาท</h5></div>
       <div class="mt-2">
         <button class="btn btn-sm btn-success" disabled>
           ${data.gate_action?.label || "เปิดไม้กั้น (จำลอง)"}

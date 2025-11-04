@@ -1,11 +1,13 @@
-# auth.py (ส่วน import ด้านบน)
+# auth.py (imports)
 from flask import Blueprint, render_template, redirect, url_for, flash, current_app, request
-from flask_login import login_user, logout_user, current_user, login_required
-from extensions import db                         # ✅ ใช้ db จาก extensions เท่านั้น
+from flask_login import login_user, logout_user, current_user, login_required  # ✅ เพิ่ม login_required
+from sqlalchemy import or_, func
+from datetime import datetime
+from extensions import db
 from models import User
 from forms import RegisterForm, LoginForm
 from security import generate_qr_token
-
+import hashlib  # ✅ ใช้ใน generate_secure_token
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -20,37 +22,50 @@ def register():
     if current_user.is_authenticated:
         return redirect(url_for("dashboard"))
 
-    form = RegisterForm()
+    form = RegisterForm()  # ✅ ต้องประกาศก่อนใช้งานทุกครั้ง
+
     if form.validate_on_submit():
-        # ตรวจอีเมลซ้ำ
-        if User.query.filter_by(email=form.email.data.lower()).first():
+        from sqlalchemy import func
+
+        uname = form.username.data.strip()
+        email = form.email.data.strip().lower()
+
+        # ✅ กันซ้ำ: username และ email (ไม่แคร์ตัวพิมพ์)
+        if User.query.filter(func.lower(User.username) == uname.lower()).first():
+            flash("ชื่อผู้ใช้นี้มีอยู่ในระบบแล้ว", "warning")
+            return render_template("register.html", form=form)
+
+        if User.query.filter(func.lower(User.email) == email).first():
             flash("อีเมลนี้มีอยู่ในระบบแล้ว", "warning")
             return render_template("register.html", form=form)
 
         user = User(
-            email=form.email.data.lower(),
-            full_name=form.full_name.data.strip(),
-            address=form.address.data.strip(),
-            phone=form.phone.data.strip(),
-            citizen_id=form.citizen_id.data.strip(),
-            birth_date=form.birth_date.data,
-            qr_token="__pending__",
+            username=uname,
+            email=email,
+            full_name=(form.full_name.data or "").strip(),
+            address=form.address.data or None,
+            phone=form.phone.data or None,
+            citizen_id=form.citizen_id.data or None,
+            birth_date=form.birth_date.data or None,
+            role="user",
         )
         user.set_password(form.password.data)
         db.session.add(user)
-        db.session.flush()  # ได้ user.id โดยยังไม่ commit
-
-        # ✅ สร้าง token แบบสุ่ม + ผูก user.id (ไม่เปิดเผย id)
-        secret = current_app.config["QR_TOKEN_SECRET"]
-        token = generate_qr_token(user.id, secret)
-        user.qr_token = token
-
         db.session.commit()
-        flash("สมัครสำเร็จ! ล็อกอินเพื่อดู QR ของคุณ", "success")
+
+        # ออกรหัส QR ให้ผู้ใช้ใหม่
+        secret = current_app.config["QR_TOKEN_SECRET"]
+        user.qr_token = generate_qr_token(user.id, secret)
+        db.session.commit()
+
+        flash("สมัครสำเร็จ! เข้าสู่ระบบเพื่อใช้งาน", "success")
         return redirect(url_for("auth.login"))
 
+    # GET หรือ validate ไม่ผ่าน → แสดงฟอร์ม
     return render_template("register.html", form=form)
 
+
+# auth.py (ฟังก์ชัน login)
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
@@ -58,22 +73,31 @@ def login():
 
     form = LoginForm()
     if form.validate_on_submit():
-        user = User.query.filter_by(email=form.email.data.lower()).first()
+        ident = form.identity.data.strip()
+        # ✅ หา user จากทั้ง email หรือ username (case-insensitive)
+        user = User.query.filter(
+            or_(func.lower(User.email) == ident.lower(),
+                func.lower(User.username) == ident.lower())
+        ).first()
+
         if not user or not user.check_password(form.password.data):
-            flash("อีเมลหรือรหัสผ่านไม่ถูกต้อง", "danger")
+            flash("ชื่อผู้ใช้/อีเมล หรือรหัสผ่านไม่ถูกต้อง", "danger")
             return render_template("login.html", form=form)
+
         if not user.is_active:
             flash("บัญชีถูกระงับการใช้งาน", "danger")
             return render_template("login.html", form=form)
 
-        # ✅ สร้าง QR token ถ้ายังไม่มี (ทั้ง user/employee/admin)
+        # สร้าง QR token ถ้ายังไม่มี
         if not user.qr_token:
             secret = current_app.config["QR_TOKEN_SECRET"]
             user.qr_token = generate_qr_token(user.id, secret)
-            db.session.commit()
+
+        # ✅ อัปเดตเวลา login ล่าสุด
+        user.last_login = datetime.utcnow()
+        db.session.commit()
 
         login_user(user, remember=True)
-        flash("เข้าสู่ระบบสำเร็จ", "success")
         next_url = request.args.get("next")
         return redirect(next_url or url_for("dashboard"))
 

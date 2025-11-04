@@ -9,9 +9,9 @@
                     {{ form.hidden_tag() }}
 
                     <div class="mb-3">
-                        {{ form.email.label(class="form-label") }}
-                        {{ form.email(class="form-control") }}
-                        {% for e in form.email.errors %}<div
+                        {{ form.identity.label(class="form-label") }}
+                        {{ form.identity(class="form-control") }}
+                        {% for e in form.identity.errors %}<div
                             class="text-danger small">{{ e }}</div>{% endfor %}
                     </div>
 

@@ -50,7 +50,7 @@ def create_app():
             email = os.getenv("ADMIN_EMAIL", "suwannaphum.ins@gmail.com")
             password = os.getenv("ADMIN_PASSWORD", "admin123")
 
-            admin = User(email=email, role="admin")
+            admin = User(username="admin", email=email, role="admin")
             admin.password_hash = generate_password_hash(password)
             db.session.add(admin)
             db.session.flush()  # เพื่อให้มี admin.id

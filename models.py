@@ -9,6 +9,8 @@ class User(db.Model, UserMixin):
     __tablename__ = "users"
 
     id = db.Column(db.Integer, primary_key=True)
+    username   = db.Column(db.String(50), unique=True, nullable=True, index=True)
+    last_login = db.Column(db.DateTime, nullable=True, index=True)
     email = db.Column(db.String(120), unique=True, nullable=False, index=True)
     full_name = db.Column(db.String(120), nullable=True, index=True)
 

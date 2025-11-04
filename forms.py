@@ -4,6 +4,7 @@ from wtforms import StringField, PasswordField, SubmitField, TextAreaField, Date
 from wtforms.validators import DataRequired, Email, Length, EqualTo
 
 class RegisterForm(FlaskForm):
+    username = StringField("ผู้ใช้", validators=[DataRequired(), Length(min=3, max=255)])
     email = StringField("อีเมล", validators=[DataRequired(), Email(), Length(max=255)])
     password = PasswordField("รหัสผ่าน", validators=[DataRequired(), Length(min=6, max=64)])
     confirm = PasswordField("ยืนยันรหัสผ่าน",
@@ -18,6 +19,6 @@ class RegisterForm(FlaskForm):
 
 # ✅ เพิ่มคลาส LoginForm ที่นี่
 class LoginForm(FlaskForm):
-    email = StringField("อีเมล", validators=[DataRequired(), Email()])
+    identity = StringField("อีเมล/ผู้ใช้", validators=[DataRequired(), Length(max=255)])
     password = PasswordField("รหัสผ่าน", validators=[DataRequired()])
     submit = SubmitField("เข้าสู่ระบบ")
