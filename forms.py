@@ -1,7 +1,7 @@
 # forms.py
 from flask_wtf import FlaskForm
 from wtforms import StringField, PasswordField, SubmitField, TextAreaField, DateField
-from wtforms.validators import DataRequired, Email, Length, EqualTo
+from wtforms.validators import DataRequired, Email, Length, EqualTo, Optional
 
 class RegisterForm(FlaskForm):
     username = StringField("ผู้ใช้", validators=[DataRequired(), Length(min=3, max=255)])
@@ -13,7 +13,7 @@ class RegisterForm(FlaskForm):
     address = TextAreaField("ที่อยู่", validators=[DataRequired(), Length(max=500)])
     phone = StringField("เบอร์โทร", validators=[DataRequired(), Length(min=9, max=20)])
     citizen_id = StringField("รหัสบัตรประชาชน", validators=[DataRequired(), Length(min=13, max=13)])
-    birth_date = DateField("วันเดือนปีเกิด (YYYY-MM-DD)", validators=[DataRequired()])
+    birth_date = DateField("วันเดือนปีเกิด (YYYY-MM-DD)", validators=[Optional()])
     submit = SubmitField("สมัครสมาชิก")
 
 
