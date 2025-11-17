@@ -38,6 +38,15 @@
           class="mt-2 small text-muted">พร้อมรับข้อมูล</div>
       </div>
 
+      <!-- ✅ ตัวเลือก auto-open สำหรับขาเข้า -->
+      <div class="form-check mt-3">
+        <input class="form-check-input" type="checkbox" id="autoOpenEntry"
+          checked>
+        <label class="form-check-label" for="autoOpenEntry">
+          สแกน "ขาเข้า" แล้วเปิดไม้กั้นให้อัตโนมัติ
+        </label>
+      </div>
+
       <div class="card p-3 mt-4">
         <div class="fw-semibold">ผลลัพธ์ล่าสุด</div>
         <div id="result" class="mt-2 small text-muted">ยังไม่มีข้อมูล</div>
@@ -50,26 +59,32 @@
 <script src="https://unpkg.com/html5-qrcode" defer></script>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
-  // -------- utility ส่งข้อมูลไปเซิร์ฟเวอร์ --------
-    async function submitPayload(text, source) {
+  const resultBox = document.getElementById("result");
+  const autoOpenEntry = document.getElementById("autoOpenEntry");
+
+  function setResult(msg) {
+    resultBox.textContent = msg;
+  }
+
+  // -------- utility: ส่งข้อมูลไปเซิร์ฟเวอร์ --------
+  async function submitPayload(text, source) {
     if (!text) return;
+    const auto_open = autoOpenEntry ? autoOpenEntry.checked : false;
+
     setResult(`ส่งข้อมูล (${source}): ${text}`);
     try {
-        const res = await fetch("{{ url_for('scan.submit_qr') }}", {
+      const res = await fetch("{{ url_for('scan.submit_qr') }}", {
         method: "POST",
-        headers: {"Content-Type":"application/json"},
-        body: JSON.stringify({ text, source })
-        });
-        const data = await res.json();
-    -   setResult(`เซิร์ฟเวอร์ตอบ: ${JSON.stringify(data)}`);
-    +   renderResult(data);              // ✅ แสดงผลแบบเข้า/ออก + ค่าจอด
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ text, source, auto_open })
+      });
+      const data = await res.json();
+      renderResult(data);              // ✅ แสดงผลแบบเข้า/ออก + ปุ่มเปิดไม้
     } catch (e) {
-        setResult("ส่งไม่สำเร็จ: " + (e?.message || e));
-        console.error(e);
+      setResult("ส่งไม่สำเร็จ: " + (e?.message || e));
+      console.error(e);
     }
-    }
-
-  function setResult(msg) { document.getElementById("result").textContent = msg; }
+  }
 
   // -------- โหมดกล้อง (html5-qrcode) --------
   const camStatus = document.getElementById("camStatus");
@@ -138,14 +153,20 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // ช่วยโฟกัสอัตโนมัติ (บางเครื่องยิงส่ง Enter เร็ว)
   manualInput.addEventListener("blur", () => {
-    // ถ้าหลุดโฟกัส ให้ดึงกลับหลัง 200ms (กันผู้ใช้คลิกสลับกล้อง)
-    setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) manualInput.focus(); }, 200);
+    setTimeout(() => {
+      if (!document.activeElement || document.activeElement === document.body) {
+        manualInput.focus();
+      }
+    }, 200);
   });
 
   manualForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const text = manualInput.value.trim();
-    if (!text) { manualStatus.textContent = "ยังไม่มีข้อมูลในช่องกรอก"; return; }
+    if (!text) {
+      manualStatus.textContent = "ยังไม่มีข้อมูลในช่องกรอก";
+      return;
+    }
     manualStatus.textContent = "กำลังส่ง…";
     await submitPayload(text, "manual");
     manualInput.select();           // ไฮไลท์ให้ยิงซ้ำได้ทันที
@@ -153,10 +174,11 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 
-// แปลง "YYYY-MM-DD HH:MM:SS" (UTC) -> เวลาไทยตาม locale "th-TH"
+// ===== ฟังก์ชันช่วยแสดงผล + เปิดไม้กั้น =====
+
+// แปลง "YYYY-MM-DD HH:MM:SS" (UTC) -> เวลาไทย
 function toThaiTime(utcStr) {
   if (!utcStr) return "-";
-  // ทำให้เป็น ISO ที่ browser เข้าใจ + บอกว่าเป็น UTC
   const iso = utcStr.replace(" ", "T") + "Z";
   const d = new Date(iso);
   return new Intl.DateTimeFormat("th-TH", {
@@ -166,41 +188,79 @@ function toThaiTime(utcStr) {
   }).format(d);
 }
 
+// เรียก backend เพื่อเปิดไม้กั้น (entry/exit)
+async function callOpenGate(endpoint, label, btn) {
+  if (!endpoint) return;
+
+  btn.disabled = true;
+  const original = label || btn.textContent;
+  btn.textContent = "กำลังเปิดไม้กั้น…";
+
+  try {
+    const res = await fetch(endpoint, { method: "POST" });
+    const data = await res.json();
+    if (!data.ok) throw new Error("open_failed");
+    btn.textContent = "เปิดไม้กั้นแล้ว (รอไม้ลง)";
+  } catch (e) {
+    console.error(e);
+    btn.disabled = false;
+    btn.textContent = original || "เปิดไม้กั้น";
+  }
+}
+
 function renderResult(data) {
   const box = document.getElementById("result");
-  if (!data.ok) {
-    box.innerHTML = `<span class="text-danger">ผิดพลาด:</span> ${data.error || "unknown"}`;
+  if (!data || data.ok === false) {
+    box.innerHTML = `<span class="text-danger">ผิดพลาด:</span> ${data?.error || "unknown"}`;
     return;
   }
+
+  const gate = data.gate_action || {};
+  let html = "";
+
   if (data.action === "entry") {
-    box.innerHTML = `
+    html = `
       <div><b>เข้า (Entry)</b></div>
       <div>ผู้ใช้: ${data.user}</div>
       <div>เวลาเข้า: ${toThaiTime(data.entry_time_utc)}</div>
       <div class="mt-2">
-        <button class="btn btn-sm btn-success" disabled>
-          ${data.gate_action?.label || "เปิดไม้กั้น (จำลอง)"}
+        <button id="gateBtn" type="button"
+          class="btn btn-sm btn-success"
+          ${gate.enabled ? "" : "disabled"}>
+          ${gate.label || "เปิดไม้กั้นทางเข้า"}
         </button>
       </div>
     `;
   } else if (data.action === "exit") {
-    box.innerHTML = `
+    html = `
       <div><b>ออก (Exit)</b></div>
       <div>ผู้ใช้: ${data.user}</div>
       <div>เวลาเข้า: ${toThaiTime(data.entry_time_utc)}</div>
       <div>เวลาออก: ${toThaiTime(data.exit_time_utc)}</div>
-      <br>
-      <div>จอดทั้งหมด: <h6>${data.human_duration}</h6></div>
-      <div><h5><b>ค่าจอด: ${data.fee_baht}</b> บาท</h5></div>
+      <div class="mt-2">จอดทั้งหมด: <span class="fw-semibold">${data.human_duration}</span></div>
+      <div><span class="fw-semibold">ค่าจอด: ${data.fee_baht}</span> บาท</div>
       <div class="mt-2">
-        <button class="btn btn-sm btn-success" disabled>
-          ${data.gate_action?.label || "เปิดไม้กั้น (จำลอง)"}
+        <button id="gateBtn" type="button"
+          class="btn btn-sm btn-success"
+          ${gate.enabled ? "" : "disabled"}>
+          ${gate.label || "เปิดไม้กั้นทางออก"}
         </button>
       </div>
     `;
   } else {
-    box.textContent = JSON.stringify(data);
+    html = `<pre class="small">${JSON.stringify(data, null, 2)}</pre>`;
+  }
+
+  box.innerHTML = html;
+
+  // ผูก event ให้ปุ่มเปิดไม้กั้น ถ้า endpoint & enabled
+  const btn = document.getElementById("gateBtn");
+  if (btn && gate.enabled && gate.endpoint) {
+    btn.addEventListener("click", () => {
+      callOpenGate(gate.endpoint, gate.label, btn);
+    });
   }
 }
 </script>
+
 {% endblock %}
