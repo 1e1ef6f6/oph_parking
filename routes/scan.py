@@ -126,7 +126,7 @@ def open_entry_gate():
     """
     # ตรงนี้จะเช็คอย่างอื่นเพิ่ม เช่น auth, logging, session_id ฯลฯ ก็ได้
     open_gate("gate/entry1/cmd", duration=6)
-    return jsonify({"ok": True, "gate": "entry", "duration": 6})
+    return jsonify({"ok": True, "gate": "entry", "duration": 3})
 
 
 @scan_bp.post("/open-exit-gate")
@@ -137,7 +137,7 @@ def open_exit_gate():
     ตาม requirement exit = manual only
     """
     open_gate("gate/exit1/cmd", duration=6)
-    return jsonify({"ok": True, "gate": "exit", "duration": 6})
+    return jsonify({"ok": True, "gate": "exit", "duration": 3})
 
 
 @scan_bp.get("/logs")
