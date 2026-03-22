@@ -125,7 +125,7 @@ def open_entry_gate():
     ใช้ทั้งกรณีที่ไม่เปิด auto หรืออยากเปิดซ้ำ
     """
     # ตรงนี้จะเช็คอย่างอื่นเพิ่ม เช่น auth, logging, session_id ฯลฯ ก็ได้
-    open_gate("gate/entry1/cmd", duration=6)
+    open_gate("gate/entry1/cmd", duration=3)
     return jsonify({"ok": True, "gate": "entry", "duration": 3})
 
 
@@ -136,7 +136,7 @@ def open_exit_gate():
     ปุ่มให้พนักงานกดเปิดไม้กั้นทางออก (Exit)
     ตาม requirement exit = manual only
     """
-    open_gate("gate/exit1/cmd", duration=6)
+    open_gate("gate/exit1/cmd", duration=3)
     return jsonify({"ok": True, "gate": "exit", "duration": 3})
 
 
